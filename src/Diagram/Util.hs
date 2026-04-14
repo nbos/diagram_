@@ -1,7 +1,7 @@
 {-# LANGUAGE PatternGuards, BangPatterns, TupleSections, ScopedTypeVariables #-}
 module Diagram.Util where
 
-import Control.Monad.State.Strict
+import Control.Monad
 import Control.Exception
 import System.IO.Unsafe
 
@@ -11,10 +11,6 @@ import qualified Data.Bits as B
 import qualified Data.List.Extra as L
 
 import qualified Data.Vector as V
-import Data.Hashable (Hashable)
-import qualified Data.HashSet as HS
-import Data.HashMap.Strict (HashMap)
-import qualified Data.HashMap.Strict as HM
 
 --------------
 -- Wrappers --
@@ -99,45 +95,6 @@ range :: (Ord a,Num a) => a -> a -> a -> [a]
 range lo up step =
   lo:L.unfoldr (fmap dupe . nothingIf (>= up) . (+ step)) lo
 {-# INLINE range #-}
-
--- | Memoize a monadic function
-memoM :: (Monad m, Hashable k, Eq k) => (a -> k) -> (a -> m b) ->
-         a -> StateT (HashMap k b) m b
-memoM keyOf f a = do
-  let k = keyOf a
-  m <- get
-  case HM.lookup k m of
-    Just b -> return b
-    Nothing -> do
-      b <- lift $ f a
-      put $ HM.insert k b m
-      return b
-
--- | Prefix-sum (a.k.a. scan) with the given operator, but in a
--- balanced fashion (i.e. the operator isn't associative and works
--- better if elements of similar depths are joined together)
-balancedScan :: forall m a. Monad m => (a -> a -> m a) -> [a] -> m [a]
-balancedScan op l = flip evalStateT hm0 $
-                    mapM go ((0,) <$> [1..len])
-  where
-    as = V.fromList l
-    len = V.length as
-    hm0 = HM.fromList $ zip (zip [0..] [1..]) l -- up - lo == 1
-
-    go :: (Int,Int) -> StateT (HashMap (Int,Int) a) m a
-    go (lo,up) = do
-      ma <- gets $ HM.lookup (lo,up)
-      case ma of
-        Just a  -> return a
-        Nothing -> do -- up - lo > 1
-          let n = up - lo
-              n1 = n `div` 2
-              n0 = n - n1 -- (== n1) or (== n1 + 1)
-          a0 <- go (lo,lo+n0)
-          a1 <- go (lo+n0,up)
-          a <- lift $ a0 `op` a1
-          modify $ HM.insert (lo,up) a
-          return a
 
 -- | Heat map color function, maps [0-1] interval to a 7-color RGB
 -- byte triples spectrum (black,blue,cyan,green,yellow,red,white)
@@ -392,15 +349,6 @@ revSplitAt n ls
         go 1 acc (x:xs) = (x:acc, xs)
         go m acc (x:xs) = go (m - 1) (x:acc) xs
 
--- | Only keep the first instance, returns in original order
--- About as fast as `sortNubOn`
-hashNubOn :: (Hashable b, Eq b) => (a -> b) -> [a] -> [a]
-hashNubOn f = go HS.empty
-  where go _ [] = []
-        go s (a:as) | HS.member b s = go s as
-                    | otherwise = a : go (HS.insert b s) as
-          where b = f a
-
 -- | Return all the ways to choose exactly one element per list of the
 -- input. If one of the input list is [], returns []. The length of
 -- the output list is the product of the lengths of the input lists.
@@ -518,19 +466,21 @@ countdown n = [n,n-1..0]
 -- | Apply f $ f $ ... $ f $ x , `n` times, collecting the
 -- results. Output length is `n` so e.g. `nest f 0 a` returns `[]`,
 -- `nest f 1 a` returns `[f a]`, etc.
-nest :: (a -> a) -> Int -> a -> [a]
-nest f n = take n . tail . L.iterate f
-{-# INLINE nest #-}
+iterateN :: (a -> a) -> Int -> a -> [a]
+iterateN f n = take n . tail . L.iterate f
+{-# INLINE iterateN #-}
 
 -- | Compose f a >>= f >>= ... >>= f, `n` times, collecting the
 -- results. Output length is `n` so e.g. `nest f 0 a` is `return []`.
-nestM :: Monad m => (a -> m a) -> Int -> a -> m [a]
-nestM f = go []
-  where go acc n a = case compare n 0 of
-          LT -> error "Util.nestM: negative argument"
-          EQ -> return $ reverse acc
-          GT -> do a' <- f a
-                   go (a':acc) (n-1) a'
+iterateNM :: Monad m => Int -> (a -> m a) -> a -> m [a]
+iterateNM n0 f = go [] $ max 0 n0
+  where go acc 0 a = return $ reverse (a:acc)
+        go acc n a = f a >>= go (a:acc) (n-1)
+
+nestM :: Monad m => Int -> (a -> m a) -> a -> m a
+nestM n0 f = go $ max 0 n0
+  where go 0 a = return a
+        go n a = f a >>= go (n-1)
 
 curry3 :: ((a, b, c) -> d) -> a -> b -> c -> d
 curry3 = (.:. (,,))
@@ -694,3 +644,16 @@ g <==< f = \x y -> f x y >>= g
 
 returning :: Monad m => (a -> m b) -> a -> m a
 returning f a = f a >> return a
+
+-- | @numLoop start end f@: Loops over a contiguous numerical range,
+-- including @end@.
+--
+-- Does nothing when not @start <= end@.
+--
+-- It uses @(+ 1)@ so for most integer types it has no bounds (overflow)
+-- check. (from loop-0.3.0)
+numLoop :: (Num a, Ord a, Monad m) => a -> a -> (a -> m ()) -> m ()
+numLoop start end f = when (start <= end) $ go start
+  where go !x | x == end  = f x
+              | otherwise = f x >> go (x+1)
+{-# INLINE numLoop #-}

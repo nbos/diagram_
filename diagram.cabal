@@ -66,6 +66,7 @@ executable diagram
                       Diagram.Doubly
                       Diagram.Source
                       Diagram.Dynamic
+                      Diagram.CoMatrix
                       Diagram.Progress
                       Diagram.Streaming
                       Diagram.TrainMesh
@@ -84,6 +85,7 @@ executable diagram
                     , time
                     , extra
                     , vector
+                    , hmatrix
                     , hashable
                     , filepath
                     , primitive
