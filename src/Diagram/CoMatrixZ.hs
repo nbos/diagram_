@@ -1,7 +1,7 @@
 {-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE InstanceSigs #-}
 
-module Diagram.CoMatrix (module Diagram.CoMatrix) where
+module Diagram.CoMatrixZ (module Diagram.CoMatrixZ) where
 
 import Control.Monad
 import Control.Monad.ST
@@ -50,49 +50,49 @@ toLists mat =
 -- __Overflow note.__ Intermediate products inside 'modify' and
 -- 'bareiss' can reach roughly @(n!)² · B^(2n−1)@ for entry bound @B@.
 -- For large @n@ or large entries, switch the element type to 'Integer'.
-data CoMatrix = CoMatrix
+data CoMatrixZ = CoMatrixZ
   { _mat :: !Matrix   -- ^ the square matrix A
   , _cof :: !Matrix   -- ^ the cofactor matrix C
   , _det :: !Int }    -- ^ det(A)
 
-instance Show CoMatrix where
-  show (CoMatrix m c d) =
-    "CoMatrix (det = " ++ show d ++ ")\n" ++
+instance Show CoMatrixZ where
+  show (CoMatrixZ m c d) =
+    "CoMatrixZ (det = " ++ show d ++ ")\n" ++
     "  mat: " ++ show (toLists m) ++ "\n" ++
     "  cof: " ++ show (toLists c)
 
--- | Build a 'CoMatrix' from a square integer matrix.
+-- | Build a 'CoMatrixZ' from a square integer matrix.
 --
 -- The cofactor matrix and determinant are computed in /O(n³)/ via
 -- Bareiss fraction-free Gaussian elimination on the augmented matrix
 -- @[A | I]@.
 --
 -- Errors if the matrix is not square or is singular.
-fromMatrix :: Matrix -> CoMatrix
+fromMatrix :: Matrix -> CoMatrixZ
 fromMatrix m
   | matRows m /= matCols m =
       error "fromMatrix: input must be a square matrix"
-  | n == 0 = CoMatrix m m 1 -- empty: det = 1 by convention
+  | n == 0 = CoMatrixZ m m 1 -- empty: det = 1 by convention
 
   | n == 1 = let d = idx m 0 0
              in if d == 0 then error "fromMatrix: singular matrix"
-                else CoMatrix m (fromLists [[1]]) d
+                else CoMatrixZ m (fromLists [[1]]) d
 
   | otherwise = let (cof, d) = bareiss m
                 in if d == 0 then error "fromMatrix: singular matrix"
-                    else CoMatrix m cof d
+                    else CoMatrixZ m cof d
   where n = matRows m
 
 -- | The underlying square matrix.
-matrix :: CoMatrix -> Matrix
+matrix :: CoMatrixZ -> Matrix
 matrix = _mat
 
 -- | The cofactor matrix.
-comatrix :: CoMatrix -> Matrix
+comatrix :: CoMatrixZ -> Matrix
 comatrix = _cof
 
 -- | The determinant of the matrix (cached, /O(1)/).
-determinant :: CoMatrix -> Int
+determinant :: CoMatrixZ -> Int
 determinant = _det
 
 -- | /O(1)/.  Compute the change in determinant that /would/ result from
@@ -104,16 +104,16 @@ determinant = _det
 -- @
 --
 -- Mathematically,  $\Delta\!\det = (v - A_{ij})\,C_{ij}$.
-deltaDet :: CoMatrix
+deltaDet :: CoMatrixZ
          -> Int   -- ^ row index /i/
          -> Int   -- ^ column index /j/
          -> Int   -- ^ proposed new value /v/
          -> Int   -- ^ det(A') − det(A)
-deltaDet (CoMatrix m c _) i j v =
+deltaDet (CoMatrixZ m c _) i j v =
   (v - idx m i j) * idx c i j
 
 -- | /O(n²)/.  Replace entry @(i,j)@ with a new value @v@ and return the
--- updated 'CoMatrix' with a consistently updated cofactor matrix and
+-- updated 'CoMatrixZ' with a consistently updated cofactor matrix and
 -- determinant.
 --
 -- The cofactor matrix is updated via the exact rank-1 formula
@@ -124,15 +124,15 @@ deltaDet (CoMatrix m c _) i j v =
 -- division by $d$ is always exact in $\mathbb{Z}$.
 --
 -- Errors if the modification would make the matrix singular.
-modify :: CoMatrix
+modify :: CoMatrixZ
        -> Int   -- ^ row index /i/
        -> Int   -- ^ column index /j/
        -> Int   -- ^ new value /v/
-       -> CoMatrix
-modify (CoMatrix m c d) i j v
-  | delta == 0 = CoMatrix m c d
+       -> CoMatrixZ
+modify (CoMatrixZ m c d) i j v
+  | delta == 0 = CoMatrixZ m c d
   | d'    == 0 = error "modify: result would be singular"
-  | otherwise  = CoMatrix m' c' d'
+  | otherwise  = CoMatrixZ m' c' d'
   where
     n     = matRows m
     delta = v - idx m i j

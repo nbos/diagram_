@@ -66,8 +66,9 @@ executable diagram
                       Diagram.Doubly
                       Diagram.Source
                       Diagram.Dynamic
-                      Diagram.CoMatrix
                       Diagram.Progress
+                      Diagram.CoMatrixR
+                      Diagram.CoMatrixZ
                       Diagram.Streaming
                       Diagram.TrainMesh
                       Diagram.Information
@@ -78,15 +79,15 @@ executable diagram
 
     -- Other library packages from which modules are imported.
     build-depends:    base
-                    , mtl
-                    , lens
-                    , heap
+                    -- , mtl
+                    -- , lens
+                    -- , heap
                     , text
                     , time
                     , extra
                     , vector
                     , hmatrix
-                    , hashable
+                    -- , hashable
                     , filepath
                     , primitive
                     , directory
@@ -95,9 +96,9 @@ executable diagram
                     , bytestring
                     , utf8-string
                     , bytestring-trie
-                    , exact-combinatorics
+                    -- , exact-combinatorics
                     , streaming-bytestring
-                    , unordered-containers
+                    -- , unordered-containers
                     , optparse-applicative
                     , terminal-progress-bar
                     , math-functions
